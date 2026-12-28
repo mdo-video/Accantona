@@ -91,7 +91,6 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT>=29) { getWindow().setStatusBarContrastEnforced(false); getWindow().setNavigationBarContrastEnforced(false); }
         if (Build.VERSION.SDK_INT>=30) {
             getWindow().setDecorFitsSystemWindows(false);
-            getWindow().getInsetsController().setSystemBarsAppearance(dark?0:24,24);
         } else {
             getWindow().getDecorView().setSystemUiVisibility(1280|512|(dark?0:8192|16));
         }
@@ -113,6 +112,25 @@ public class MainActivity extends Activity {
         setContentView(root);
         show();
         root.requestApplyInsets();
+        // The controller can be null until the decor view has been attached, especially
+        // during a cold launch on OEM Android builds. Configure it only when available.
+        root.post(this::applySystemBarsAppearance);
+    }
+
+    private void applySystemBarsAppearance() {
+        if (Build.VERSION.SDK_INT >= 30 && root != null && root.isAttachedToWindow()) {
+            android.view.WindowInsetsController controller = root.getWindowInsetsController();
+            if (controller != null) {
+                int mask = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                        | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                controller.setSystemBarsAppearance(dark ? 0 : mask, mask);
+            }
+        }
+    }
+
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) applySystemBarsAppearance();
     }
 
     @Override protected void onSaveInstanceState(Bundle out) {
