@@ -1,0 +1,105 @@
+name: Accantona Android
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: accantona-release
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Test centesimi e arrotondamento
+        run: |
+          mkdir -p /tmp/accantona-test
+          javac -d /tmp/accantona-test app/src/main/java/it/mdovideo/accantona/Money.java tests/MoneyTest.java
+          java -cp /tmp/accantona-test MoneyTest
+      - name: Build unsigned
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+        run: gradle assembleRelease --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: accantona-unsigned
+          path: |
+            app/build/outputs/apk/release/app-release-unsigned.apk
+            tools/recovery-public.pem
+          if-no-files-found: error
+          retention-days: 1
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools build-tools;35.0.0'
+      - uses: actions/download-artifact@v4
+        with:
+          name: accantona-unsigned
+      - name: Firma e pubblicazione
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          DIR=$(mktemp -d)
+          trap 'rm -rf "$DIR"' EXIT
+          TAG="v1.0.$GITHUB_RUN_NUMBER"
+          SIGN="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          UNSIGNED=app/build/outputs/apk/release/app-release-unsigned.apk
+          INFO=$("$AAPT" dump badging "$UNSIGNED" | sed -n '1p')
+          [[ "$INFO" == "package: name='it.mdovideo.accantona' versionCode='$GITHUB_RUN_NUMBER' versionName='1.0.$GITHUB_RUN_NUMBER'"* ]]
+          LATEST=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '[.[] | select(.draft == false and .prerelease == false and any(.assets[]; .name == "Accantona.apk"))][0].tag_name // ""' | sed -n '1p')
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release già presente: $TAG. Non sovrascrivo."
+            exit 0
+          fi
+          if [ -z "$LATEST" ]; then
+            # Initial signing, no pre-existing release. Never regenerate a key after publication.
+            export KEY_PASSWORD=$(openssl rand -hex 32)
+            echo "::add-mask::$KEY_PASSWORD"
+            keytool -genkeypair -storetype PKCS12 -keystore "$DIR/signing-recovery.p12" -storepass:env KEY_PASSWORD -keypass:env KEY_PASSWORD -alias accantona -keyalg RSA -keysize 3072 -validity 10000 -dname 'CN=Accantona,O=MDO,C=IT'
+            printf %s "$KEY_PASSWORD" | openssl pkeyutl -encrypt -pubin -inkey tools/recovery-public.pem -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -out "$DIR/signing-password.enc"
+            "$SIGN" sign --ks "$DIR/signing-recovery.p12" --ks-key-alias accantona --ks-pass env:KEY_PASSWORD --key-pass env:KEY_PASSWORD --out Accantona.apk "$UNSIGNED"
+            "$SIGN" verify --print-certs Accantona.apk
+            gh release create "$TAG" Accantona.apk "$DIR/signing-recovery.p12" "$DIR/signing-password.enc" --draft --target "$GITHUB_SHA" --title "Accantona 1.0.$GITHUB_RUN_NUMBER" --notes "Calcolo istantaneo del 30%, storico degli incassi e riepilogo annuale. Installa soltanto Accantona.apk. Gli altri asset sono il backup cifrato di firma."
+            gh release edit "$TAG" --draft=false --latest
+          else
+            # The central signer uses the original encrypted recovery backup.
+            HANDOFF="accantona-signed-v1.0.$GITHUB_RUN_NUMBER-${GITHUB_SHA:0:12}"
+            for i in {1..60}; do
+              if gh release download "$HANDOFF" --repo mdo-video/MDO-App-Store --pattern Accantona.apk --clobber --dir . 2>/dev/null; then break; fi
+              sleep 20
+            done
+            test -s Accantona.apk
+            INFO=$("$AAPT" dump badging Accantona.apk | sed -n '1p')
+            [[ "$INFO" == "package: name='it.mdovideo.accantona' versionCode='$GITHUB_RUN_NUMBER' versionName='1.0.$GITHUB_RUN_NUMBER'"* ]]
+            gh release download "$LATEST" --repo "$GITHUB_REPOSITORY" --pattern Accantona.apk --dir "$DIR"
+            OLD=$("$SIGN" verify --print-certs "$DIR/Accantona.apk" | grep 'certificate SHA-256 digest')
+            NEW=$("$SIGN" verify --print-certs Accantona.apk | grep 'certificate SHA-256 digest')
+            test -n "$OLD" && test "$OLD" = "$NEW"
+            gh release create "$TAG" Accantona.apk --latest --target "$GITHUB_SHA" --title "Accantona 1.0.$GITHUB_RUN_NUMBER" --notes "Aggiornamento Accantona."
+          fi
