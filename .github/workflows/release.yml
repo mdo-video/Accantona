@@ -85,8 +85,8 @@ jobs:
             printf %s "$KEY_PASSWORD" | openssl pkeyutl -encrypt -pubin -inkey tools/recovery-public.pem -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -out "$DIR/signing-password.enc"
             "$SIGN" sign --ks "$DIR/signing-recovery.p12" --ks-key-alias accantona --ks-pass env:KEY_PASSWORD --key-pass env:KEY_PASSWORD --out Accantona.apk "$UNSIGNED"
             "$SIGN" verify --print-certs Accantona.apk
-            gh release create "$TAG" Accantona.apk "$DIR/signing-recovery.p12" "$DIR/signing-password.enc" --draft --target "$GITHUB_SHA" --title "Accantona 1.0.$GITHUB_RUN_NUMBER" --notes "Calcolo istantaneo del 30%, storico degli incassi e riepilogo annuale. Installa soltanto Accantona.apk. Gli altri asset sono il backup cifrato di firma."
-            gh release edit "$TAG" --draft=false --latest
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" Accantona.apk "$DIR/signing-recovery.p12" "$DIR/signing-password.enc" --draft --target "$GITHUB_SHA" --title "Accantona 1.0.$GITHUB_RUN_NUMBER" --notes "Calcolo istantaneo del 30%, storico degli incassi e riepilogo annuale. Installa soltanto Accantona.apk. Gli altri asset sono il backup cifrato di firma."
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
           else
             # The central signer uses the original encrypted recovery backup.
             HANDOFF="accantona-signed-v1.0.$GITHUB_RUN_NUMBER-${GITHUB_SHA:0:12}"
@@ -101,5 +101,5 @@ jobs:
             OLD=$("$SIGN" verify --print-certs "$DIR/Accantona.apk" | grep 'certificate SHA-256 digest')
             NEW=$("$SIGN" verify --print-certs Accantona.apk | grep 'certificate SHA-256 digest')
             test -n "$OLD" && test "$OLD" = "$NEW"
-            gh release create "$TAG" Accantona.apk --latest --target "$GITHUB_SHA" --title "Accantona 1.0.$GITHUB_RUN_NUMBER" --notes "Aggiornamento Accantona."
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" Accantona.apk --latest --target "$GITHUB_SHA" --title "Accantona 1.0.$GITHUB_RUN_NUMBER" --notes "Aggiornamento Accantona."
           fi
