@@ -6,3 +6,6 @@ local.properties
 *.jks
 *.p12
 .idea/
+# MDO Core - Android
+*.keystore
+*.aab
