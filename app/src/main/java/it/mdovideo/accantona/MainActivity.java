@@ -139,9 +139,9 @@ public class MainActivity extends Activity {
     }
 
     private void palette() {
-        bg=c(dark?"#0F1712":"#F3F7F3"); card=c(dark?"#19251E":"#FFFFFF");
+        bg=c(dark?"#101B19":"#F3F8F6"); card=c(dark?"#1E2C29":"#FFFFFF");
         elevated=c(dark?"#24352B":"#E7EFE9"); ink=c(dark?"#E8F0E9":"#17291E");
-        muted=c(dark?"#ADBCB0":"#596E60"); accent=c(dark?"#8EE0AC":"#236B46");
+        muted=c(dark?"#ADBCB0":"#596E60"); accent=c(dark?"#A8ECDC":"#176B58");
         onAccent=c(dark?"#103522":"#FFFFFF"); greenPanel=c(dark?"#224934":"#D7F2DF");
         greenInk=c(dark?"#BDFFD2":"#185333"); line=c(dark?"#35483B":"#D3DFD5");
         warmPanel=c(dark?"#463A21":"#F6EACD"); warmInk=c(dark?"#F4D687":"#755216");
@@ -174,11 +174,11 @@ public class MainActivity extends Activity {
     private void gap(LinearLayout l,int width) { l.addView(new View(this),new LinearLayout.LayoutParams(dp(width),1)); }
     private void expand(LinearLayout l,View child) { l.addView(child,new LinearLayout.LayoutParams(0,-2,1)); }
     private LinearLayout panel(int color) {
-        LinearLayout l=vertical(); l.setBackground(shape(color,26)); l.setPadding(dp(18),dp(16),dp(18),dp(16)); return l;
+        LinearLayout l=vertical(); l.setBackground(shape(color,20)); l.setPadding(dp(16),dp(16),dp(16),dp(16)); return l;
     }
     private TextView button(String title,int color,int label,Runnable action) {
         TextView v=text(title,15,label,true); v.setGravity(Gravity.CENTER); v.setMinHeight(dp(48)); v.setPadding(dp(14),dp(10),dp(14),dp(10));
-        touch(v,color,24); v.setClickable(true); v.setFocusable(true); v.setOnClickListener(x->action.run()); return v;
+        touch(v,color,20); v.setClickable(true); v.setFocusable(true); v.setOnClickListener(x->action.run()); return v;
     }
     private void full(LinearLayout parent,View v) { parent.addView(v,new LinearLayout.LayoutParams(-1,-2)); }
     private void setEnabled(TextView button,boolean enabled) { button.setEnabled(enabled); button.setAlpha(enabled?1f:0.45f); }
@@ -198,7 +198,7 @@ public class MainActivity extends Activity {
         center.addView(body,content);
         if (storageError) { LinearLayout error=panel(warmPanel); error.addView(text("Lo storico non è leggibile. Nessun dato sarà sovrascritto.",14,warmInk,true)); full(body,error); space(body,12); }
         if(history) showHistory(); else showCalculator();
-        navigation=row(); navigation.setPadding(dp(5),dp(5),dp(5),dp(5)); navigation.setBackground(shape(elevated,28));
+        navigation=row(); navigation.setPadding(dp(5),dp(5),dp(5),dp(5)); navigation.setBackground(shape(elevated,26));
         expand(navigation,button("Calcola",history?elevated:accent,history?muted:onAccent,()->switchPage(false)));
         gap(navigation,6);
         expand(navigation,button("Storico",history?accent:elevated,history?onAccent:muted,()->switchPage(true)));
